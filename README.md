@@ -1,6 +1,6 @@
 # Mi Asistente
 
-Asistente personal en español para Android: chat, notas y memoria.
+Asistente personal en español para Android: chat, notas, memoria y recordatorios.
 
 ## Instalar
 1. Abre **Releases** y descarga `mi-asistente.apk`.
