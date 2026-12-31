@@ -15,7 +15,35 @@ import org.json.JSONObject;
 final class Gemini {
     private static final String BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 
+    private static final String RESPALDO = "gemini-3.5-flash-lite";
+
+    /** El servidor esta saturado o fallo: vale la pena reintentar. */
+    private static final class Saturado extends IOException {
+        Saturado(String mensaje) { super(mensaje); }
+    }
+
+    /** Intenta dos veces con el modelo elegido y despues con el de respaldo. */
     static String responder(String clave, String modelo, String instrucciones, JSONArray historial)
+            throws IOException, JSONException {
+        try {
+            return pedir(clave, modelo, instrucciones, historial);
+        } catch (Saturado primero) {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw primero;
+            }
+        }
+        try {
+            return pedir(clave, modelo, instrucciones, historial);
+        } catch (Saturado segundo) {
+            if (RESPALDO.equals(modelo)) throw segundo;
+            return pedir(clave, RESPALDO, instrucciones, historial);
+        }
+    }
+
+    private static String pedir(String clave, String modelo, String instrucciones, JSONArray historial)
             throws IOException, JSONException {
         JSONArray contenidos = new JSONArray();
         // Solo los ultimos mensajes, empezando siempre por uno del usuario.
@@ -48,7 +76,9 @@ final class Gemini {
             int codigo = con.getResponseCode();
             String texto = leer(codigo < 400 ? con.getInputStream() : con.getErrorStream());
             if (codigo >= 400) {
-                throw new IOException("Error " + codigo + ": " + mensajeDeError(texto));
+                String mensaje = "Error " + codigo + ": " + mensajeDeError(texto);
+                if (codigo == 500 || codigo == 503) throw new Saturado(mensaje);
+                throw new IOException(mensaje);
             }
             JSONArray candidatos = new JSONObject(texto).optJSONArray("candidates");
             if (candidatos == null || candidatos.length() == 0) {
